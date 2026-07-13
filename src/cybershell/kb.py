@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 from cybershell.data_loader import load_json_resource
 from cybershell.models import CommandRecord, ShellContext, Suggestion
@@ -26,6 +27,17 @@ class RetrievalHit:
     score: float
 
 
+@lru_cache(maxsize=1)
+def _packaged_kb_commands() -> tuple[dict, ...]:
+    """Read and cache the raw knowledge-base entries once.
+
+    Parsing the packaged JSON is the construction cost; ``from_dict`` copies each
+    field, so the cached tuple is never mutated by callers.
+    """
+    raw = load_json_resource("command_kb.json")
+    return tuple(raw["commands"])
+
+
 class CommandKnowledgeBase:
     """Dependency-free command retrieval backend.
 
@@ -39,29 +51,20 @@ class CommandKnowledgeBase:
         self._token_index: dict[str, set[str]] = {}
         self._by_id = {record.id: record for record in records}
         self._record_tokens = {
-            record.id: set(
-                tokenize(
-                    " ".join(
-                        [
-                            record.command,
-                            record.description,
-                            record.domain,
-                            " ".join(record.tags),
-                            " ".join(record.examples),
-                        ]
-                    )
-                )
-            )
-            for record in records
+            record.id: set(tokenize(record.search_text())) for record in records
         }
+        # Precompute per-record command tokens and lowercased commands once. The
+        # prefix-candidacy scan and scoring below run on every query, so caching
+        # these avoids re-tokenizing all records each time a suggestion is made.
+        self._command_tokens = {record.id: tokenize(record.command) for record in records}
+        self._command_lower = {record.id: record.command.lower() for record in records}
         for record_id, tokens in self._record_tokens.items():
             for token in tokens:
                 self._token_index.setdefault(token, set()).add(record_id)
 
     @classmethod
     def packaged(cls) -> CommandKnowledgeBase:
-        raw = load_json_resource("command_kb.json")
-        return cls([CommandRecord.from_dict(item) for item in raw["commands"]])
+        return cls([CommandRecord.from_dict(item) for item in _packaged_kb_commands()])
 
     def retrieve(self, context: ShellContext, top_k: int = 3) -> list[RetrievalHit]:
         partial = normalize_space(context.partial_command)
@@ -89,9 +92,9 @@ class CommandKnowledgeBase:
         if partial:
             partial_lower = partial.lower()
             for record in self.records:
-                command_tokens = tokenize(record.command)
-                if record.command.lower().startswith(partial_lower) or any(
-                    token.startswith(partial_lower) for token in command_tokens
+                if self._command_lower[record.id].startswith(partial_lower) or any(
+                    token.startswith(partial_lower)
+                    for token in self._command_tokens[record.id]
                 ):
                     candidates.add(record.id)
         if not candidates:
@@ -139,7 +142,7 @@ class CommandKnowledgeBase:
     def _score_record(
         self, record: CommandRecord, query_tokens: set[str], partial: str
     ) -> float:
-        command = record.command.lower()
+        command = self._command_lower[record.id]
         partial = partial.lower().strip()
         record_tokens = self._record_tokens[record.id]
         overlap = len(query_tokens & record_tokens)
@@ -150,7 +153,7 @@ class CommandKnowledgeBase:
                 score += 8.0
             else:
                 partial_tokens = tokenize(partial)
-                command_tokens = tokenize(record.command)
+                command_tokens = self._command_tokens[record.id]
                 if partial_tokens and any(
                     token.startswith(partial_tokens[-1]) for token in command_tokens
                 ):

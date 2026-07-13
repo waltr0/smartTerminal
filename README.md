@@ -233,6 +233,29 @@ Risky commands: 3
   rules: shell.reverse_shell_tcp
 ```
 
+## Use As A Python Library
+
+CyberShell is a typed, importable package (it ships a PEP 561 `py.typed` marker),
+so you can embed the same deterministic guardrail in your own tools:
+
+```python
+from cybershell import assess_command, ShellContext
+
+verdict = assess_command("rm -rf /")
+print(verdict.decision, verdict.score)     # Decision.BLOCK 101
+for finding in verdict.findings:
+    print(finding.rule_id, finding.message)
+
+# Pass a ShellContext for context-aware checks (target-aware scoring adds more
+# findings, e.g. rm -rf / rises to 181), and pick a policy mode:
+ctx = ShellContext(partial_command="env", cwd="/tmp", env={"API_TOKEN": "x"})
+assess_command("env", mode="strict", context=ctx).decision   # Decision.WARN
+```
+
+For repeated calls in a hot loop, construct a `GuardrailEngine` once and reuse
+`.assess`; the packaged rules are compiled a single time and cached. The full
+suggestion workflow is available via `SuggestionEngine`.
+
 ## Query Handling Contract
 
 CyberShell treats every input as one of four outcomes:

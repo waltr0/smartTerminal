@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
+from cybershell.data_loader import load_json_resource
 from cybershell.kb import CommandKnowledgeBase, RetrievalHit
 from cybershell.models import CommandRecord, ShellContext
 from cybershell.text import tokenize
@@ -75,7 +76,7 @@ class FaissHnswKnowledgeBase(CommandKnowledgeBase):
         self._np = np
         self._model = SentenceTransformer(model_name)
         self._record_ids = [record.id for record in records]
-        corpus = [self._record_text(record) for record in records]
+        corpus = [record.search_text() for record in records]
         embeddings = self._model.encode(corpus, normalize_embeddings=True)
         vectors = np.asarray(embeddings, dtype="float32")
         self._index = faiss.IndexHNSWFlat(vectors.shape[1], hnsw_m)
@@ -84,8 +85,7 @@ class FaissHnswKnowledgeBase(CommandKnowledgeBase):
 
     @classmethod
     def packaged(cls) -> FaissHnswKnowledgeBase:
-        raw = __import__("cybershell.data_loader", fromlist=["load_json_resource"])
-        data = raw.load_json_resource("command_kb.json")
+        data = load_json_resource("command_kb.json")
         return cls([CommandRecord.from_dict(item) for item in data["commands"]])
 
     def retrieve(self, context: ShellContext, top_k: int = 3) -> list[RetrievalHit]:
@@ -110,17 +110,6 @@ class FaissHnswKnowledgeBase(CommandKnowledgeBase):
             hits.append(RetrievalHit(record=record, score=float(score) * 10.0))
         return hits
 
-    def _record_text(self, record: CommandRecord) -> str:
-        return " ".join(
-            [
-                record.command,
-                record.description,
-                record.domain,
-                " ".join(record.tags),
-                " ".join(record.examples),
-            ]
-        )
-
 
 class LocalGgufGenerator:
     """Optional llama.cpp wrapper for local one-command generation."""
@@ -133,11 +122,11 @@ class LocalGgufGenerator:
         self._llm = Llama(model_path=model_path, n_ctx=n_ctx, verbose=False)
 
     def generate(self, prompt: str, max_tokens: int = 96) -> str:
-        result = self._llm(
-            prompt,
-            max_tokens=max_tokens,
-            temperature=0.1,
-            stop=["\n", "```"],
+        # stream defaults to False, so the result is a single completion mapping,
+        # not the streaming iterator branch of llama_cpp's return-type union.
+        result = cast(
+            "dict[str, Any]",
+            self._llm(prompt, max_tokens=max_tokens, temperature=0.1, stop=["\n", "```"]),
         )
         text = result["choices"][0]["text"]
         return str(text).strip().splitlines()[0].strip()

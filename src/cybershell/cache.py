@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import tempfile
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -73,5 +76,18 @@ class PrefixCache:
             return
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = {"items": dict(self._items)}
-        target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        serialized = json.dumps(payload, indent=2)
+        # Write to a sibling temp file and atomically replace the target so an
+        # interrupted write can never leave a half-written, corrupt cache behind.
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(serialized)
+            os.replace(tmp_name, target)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import re
 import shlex
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import PurePosixPath
 
 from cybershell.alternatives import safe_alternatives
@@ -25,6 +27,30 @@ class GuardrailRule:
 
 
 DEFAULT_POLICY = PolicyRegistry.packaged().get("soc")
+
+
+@lru_cache(maxsize=1)
+def _packaged_rules() -> tuple[GuardrailRule, ...]:
+    """Compile the packaged guardrail rules once.
+
+    Regex compilation for all rules is the dominant construction cost, so it is
+    cached as an immutable tuple. ``GuardrailEngine.packaged()`` still returns a
+    fresh engine over a fresh list, so no engine state is ever shared.
+    """
+    raw = load_json_resource("guardrail_rules.json")
+    return tuple(
+        GuardrailRule(
+            id=item["id"],
+            pattern=re.compile(item["pattern"], re.IGNORECASE),
+            category=item["category"],
+            weight=int(item["weight"]),
+            severity=item.get("severity", "warn"),
+            message=item["message"],
+            mitre_tactic=item.get("mitre_tactic"),
+            mitre_technique=item.get("mitre_technique"),
+        )
+        for item in raw["rules"]
+    )
 
 
 class GuardrailEngine:
@@ -50,23 +76,7 @@ class GuardrailEngine:
 
     @classmethod
     def packaged(cls) -> GuardrailEngine:
-        raw = load_json_resource("guardrail_rules.json")
-        rules = []
-        for item in raw["rules"]:
-            flags = re.IGNORECASE
-            rules.append(
-                GuardrailRule(
-                    id=item["id"],
-                    pattern=re.compile(item["pattern"], flags),
-                    category=item["category"],
-                    weight=int(item["weight"]),
-                    severity=item.get("severity", "warn"),
-                    message=item["message"],
-                    mitre_tactic=item.get("mitre_tactic"),
-                    mitre_technique=item.get("mitre_technique"),
-                )
-            )
-        return cls(rules)
+        return cls(list(_packaged_rules()))
 
     def assess(
         self,
@@ -430,7 +440,7 @@ class GuardrailEngine:
             padded = token + "=" * ((-len(token)) % 4)
             try:
                 raw = base64.b64decode(padded, validate=True)
-            except Exception:
+            except (binascii.Error, ValueError):
                 continue
             try:
                 text = raw.decode("utf-8")

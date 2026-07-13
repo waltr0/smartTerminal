@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cybershell.models import ShellContext, SuggestionResult
+from cybershell.models import SuggestionResult
 
 _SECRET_ASSIGNMENT = re.compile(
     r"\b([A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*)=(\S+)",
@@ -60,8 +60,13 @@ class AuditLog:
             for line in handle:
                 if not line.strip():
                     continue
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    # A single truncated or corrupt line (e.g. from an interrupted
+                    # write) must not sink the whole report; skip it and continue.
+                    continue
                 events += 1
-                item = json.loads(line)
                 decision = item.get("decision", "unknown")
                 by_decision[decision] = by_decision.get(decision, 0) + 1
                 for rule_id in item.get("matched_rules", []):
@@ -71,18 +76,3 @@ class AuditLog:
 
 def default_audit_path() -> Path:
     return Path.home() / ".cybershell" / "audit.jsonl"
-
-
-def redacted_context(context: ShellContext) -> dict[str, Any]:
-    env = {}
-    for key, value in context.env.items():
-        upper = key.upper()
-        if any(marker in upper for marker in ("TOKEN", "SECRET", "KEY", "PASS")):
-            env[key] = "<redacted>"
-        else:
-            env[key] = value
-    payload = context.to_dict()
-    payload["env"] = env
-    if payload.get("partial_command"):
-        payload["partial_command"] = redact_command(payload["partial_command"])
-    return payload

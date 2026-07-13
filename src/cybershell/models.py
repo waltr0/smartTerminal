@@ -70,6 +70,23 @@ class CommandRecord:
             examples=list(data.get("examples", [])),
         )
 
+    def search_text(self) -> str:
+        """Concatenate the record's searchable fields into one retrieval string.
+
+        Single source of truth for what text a record contributes to retrieval,
+        used by both the built-in token index and the optional FAISS backend so
+        the two can never drift apart.
+        """
+        return " ".join(
+            [
+                self.command,
+                self.description,
+                self.domain,
+                " ".join(self.tags),
+                " ".join(self.examples),
+            ]
+        )
+
 
 @dataclass(slots=True)
 class RiskFinding:

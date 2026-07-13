@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from cybershell.data_loader import load_json_resource
@@ -39,17 +40,25 @@ class Policy:
         )
 
 
+@lru_cache(maxsize=1)
+def _packaged_policies() -> tuple[Policy, ...]:
+    """Parse and validate the packaged policy set once.
+
+    Policies are frozen dataclasses, so the cached tuple is safely shared; each
+    ``PolicyRegistry.packaged()`` call still returns a fresh registry wrapping it,
+    avoiding repeated JSON parsing at import time and on every CLI invocation.
+    """
+    raw = load_json_resource("policies.json")
+    return tuple(Policy.from_dict(item) for item in raw.get("policies", []))
+
+
 class PolicyRegistry:
     def __init__(self, policies: dict[str, Policy]) -> None:
         self.policies = policies
 
     @classmethod
     def packaged(cls) -> PolicyRegistry:
-        raw = load_json_resource("policies.json")
-        policies = {
-            item["name"]: Policy.from_dict(item) for item in raw.get("policies", [])
-        }
-        return cls(policies)
+        return cls({policy.name: policy for policy in _packaged_policies()})
 
     def get(self, name: str | None) -> Policy:
         key = name or "soc"
