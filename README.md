@@ -16,6 +16,16 @@ and do not change the deterministic safety layer.
 Current version: **0.2.0**. Packaged model: **31 guardrail rules**,
 **114 command knowledge-base entries**, and a **143-case benchmark**.
 
+## Paired evaluation
+
+**[Limits of Threshold Tuning in CyberShell Copilot](research/cybershell-copilot/README.md)**
+
+[Submitted paper (PDF)](https://portfolio-theta-nine-0he6xfu0m8.vercel.app/papers/CyberShell-Copilot.pdf)
+
+[Check the counts offline](research/cybershell-copilot) · [Source at version 0.2.0](https://github.com/waltr0/smartTerminal/tree/6ae077fb0706766374adea3ca87639fdd04aab95)
+
+The 143 packaged regression cases test established behavior. A separate evaluation used 10,624 distinct NL2Bash strings. Among 217 matched listing and removal pairs, the default policy separated zero pairs by alert status and the strict policy separated 34. In the remaining 183 pairs both scores were zero. This result concerns static warnings. It does not measure user behavior.
+
 ## What Makes It Different
 
 Normal terminal autocomplete asks: "What command might come next?"
