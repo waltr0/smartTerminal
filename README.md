@@ -16,15 +16,17 @@ and do not change the deterministic safety layer.
 Current version: **0.2.0**. Packaged model: **31 guardrail rules**,
 **114 command knowledge-base entries**, and a **143-case benchmark**.
 
-## Paired evaluation
+## Evaluating shell warnings
 
-**[Limits of Threshold Tuning in CyberShell Copilot](research/cybershell-copilot/README.md)**
+**[Evaluating shell warnings for file removal under equal alert budgets](research/cybershell-copilot/README.md)**
 
-[Submitted paper (PDF)](https://portfolio-theta-nine-0he6xfu0m8.vercel.app/papers/CyberShell-Copilot.pdf)
+Submitted to *Journal of Computer Security* on 27 December 2026 · Submission ID `JCS-26-1185`
 
-[Check the counts offline](research/cybershell-copilot) · [Source at version 0.2.0](https://github.com/waltr0/smartTerminal/tree/6ae077fb0706766374adea3ca87639fdd04aab95)
+[Submitted paper (PDF)](https://portfolio-theta-nine-0he6xfu0m8.vercel.app/papers/CyberShell-Copilot.pdf) · [Check the counts offline](research/cybershell-copilot) · [Source at version 0.2.0](https://github.com/waltr0/smartTerminal/tree/6ae077fb0706766374adea3ca87639fdd04aab95)
 
-The 143 packaged regression cases test established behavior. A separate evaluation used 10,624 distinct NL2Bash strings. Among 217 matched listing and removal pairs, the default policy separated zero pairs by alert status and the strict policy separated 34. In the remaining 183 pairs both scores were zero. This result concerns static warnings. It does not measure user behavior.
+Across 10,624 distinct NL2Bash commands, the strict policy raised 304 alerts. A rule that checked where removal terms occurred raised 682. Among 448 additional searches whose descriptions mentioned removal, the respective counts were 73 and 280. With both policies limited to 304 alerts, the second rule had an expected count of **75.88** under uniform allocation.
+
+The descriptions indicate intent. The study measures warnings and leaves open whether they help users avoid mistakes.
 
 ## What Makes It Different
 

@@ -1,0 +1,3 @@
+scope,inputs,group_size,strict_in_group,action_in_group,default_in_group,added_candidates,added_in_group,slots,expected_in_group
+corpus,10624,448,73,280,10,500,270,122,75.88
+searches,5908,448,73,280,10,500,270,99,63.46
